@@ -270,26 +270,101 @@ let ultimoSave = 0;
 const urlParams = new URLSearchParams(window.location.search);
 const casaIdUrl = urlParams.get('casa');
 
-if (casaIdUrl) {
-  if (!localStorage.getItem('loginEm_' + casaIdUrl.toUpperCase())) {
-    localStorage.setItem('loginEm_' + casaIdUrl.toUpperCase(), Date.now().toString());
+// === ASSINATURA VIA GOOGLE PLAY BILLING (Digital Goods API) ===
+// Só entra em ação quando o app roda dentro do pacote instalado pela Play Store (TWA).
+// Fora da TWA (link direto no navegador), o controle de acesso continua manual, como hoje.
+const PLAY_SUBSCRIPTION_SKU = 'assinatura-mensal'; // TODO: trocar pelo ID do produto criado no Play Console
+let digitalGoodsService = null;
+let assinaturaAtiva = true; // true por padrão fora da TWA (não bloqueia o fluxo atual)
+
+function estaRodandoComoTWA() {
+  return document.referrer.startsWith('android-app://');
+}
+
+async function verificarAssinaturaPlayStore() {
+  if (!estaRodandoComoTWA() || !('getDigitalGoodsService' in window)) {
+    assinaturaAtiva = true;
+    return true;
   }
-  iniciarCasa(casaIdUrl);
-} else {
-  const casaIdLocal = localStorage.getItem('contas_casa_id');
-  if (casaIdLocal) {
-    if (!localStorage.getItem('loginEm_' + casaIdLocal)) {
-      localStorage.setItem('loginEm_' + casaIdLocal, Date.now().toString());
+  try {
+    digitalGoodsService = await window.getDigitalGoodsService('https://play.google.com/billing');
+    const purchases = await digitalGoodsService.listPurchases();
+    assinaturaAtiva = purchases.some(p => p.itemId === PLAY_SUBSCRIPTION_SKU);
+  } catch (e) {
+    console.log('Erro ao verificar assinatura Play Store:', e);
+    assinaturaAtiva = false;
+  }
+  return assinaturaAtiva;
+}
+
+window.iniciarCompraAssinatura = async function() {
+  const btn = document.getElementById('btn-assinar-agora');
+  const erro = document.getElementById('assinatura-erro');
+  if (erro) erro.style.display = 'none';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Abrindo...'; }
+  try {
+    if (!digitalGoodsService) {
+      digitalGoodsService = await window.getDigitalGoodsService('https://play.google.com/billing');
     }
-    iniciarCasa(casaIdLocal);
+    const request = new PaymentRequest(
+      [{ supportedMethods: 'https://play.google.com/billing', data: { sku: PLAY_SUBSCRIPTION_SKU } }],
+      { total: { label: 'Assinatura Contas de Casa', amount: { currency: 'BRL', value: '0' } } }
+    );
+    const response = await request.show();
+    await response.complete('success');
+    await window.verificarAssinaturaEAtualizar();
+  } catch (e) {
+    console.log('Erro na compra da assinatura:', e);
+    if (erro) { erro.textContent = 'Não foi possível abrir a assinatura. Tente novamente.'; erro.style.display = 'block'; }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '💳 Assinar agora'; }
+  }
+};
+
+window.verificarAssinaturaEAtualizar = async function() {
+  await verificarAssinaturaPlayStore();
+  if (assinaturaAtiva) {
+    const bloqueio = document.getElementById('bloqueio-assinatura');
+    if (bloqueio) bloqueio.style.display = 'none';
+    continuarFluxoEntrada();
   } else {
-    window.fbReady = false;
+    showToast('Ainda não encontramos uma assinatura ativa.');
+  }
+};
+
+function continuarFluxoEntrada() {
+  if (casaIdUrl) {
+    if (!localStorage.getItem('loginEm_' + casaIdUrl.toUpperCase())) {
+      localStorage.setItem('loginEm_' + casaIdUrl.toUpperCase(), Date.now().toString());
+    }
+    iniciarCasa(casaIdUrl);
+  } else {
+    const casaIdLocal = localStorage.getItem('contas_casa_id');
+    if (casaIdLocal) {
+      if (!localStorage.getItem('loginEm_' + casaIdLocal)) {
+        localStorage.setItem('loginEm_' + casaIdLocal, Date.now().toString());
+      }
+      iniciarCasa(casaIdLocal);
+    } else {
+      window.fbReady = false;
+      document.addEventListener('DOMContentLoaded', () => {
+        const el = document.getElementById('entrada-overlay');
+        if (el) el.style.display = 'flex';
+      });
+    }
+  }
+}
+
+verificarAssinaturaPlayStore().then((ativa) => {
+  if (ativa) {
+    continuarFluxoEntrada();
+  } else {
     document.addEventListener('DOMContentLoaded', () => {
-      const el = document.getElementById('entrada-overlay');
+      const el = document.getElementById('bloqueio-assinatura');
       if (el) el.style.display = 'flex';
     });
   }
-}
+});
 
 async function iniciarCasa(id) {
   casaId = id.toUpperCase();
@@ -419,6 +494,23 @@ window.aplicarFotos = function() {
     <div class="splash-dot"></div>
     <div class="splash-dot"></div>
     <div class="splash-dot"></div>
+  </div>
+</div>
+
+<!-- BLOQUEIO POR ASSINATURA (Google Play Billing) — só aparece dentro do app instalado via Play Store -->
+<div class="entrada-overlay" id="bloqueio-assinatura" style="display:none">
+  <div class="entrada-box">
+    <div class="entrada-logo">🔒</div>
+    <div class="entrada-titulo">Assinatura necessária</div>
+    <div class="entrada-sub">Para usar o Contas de Casa pelo app, você precisa de uma assinatura ativa.</div>
+    <button class="entrada-btn" id="btn-assinar-agora" onclick="iniciarCompraAssinatura()">💳 Assinar agora</button>
+    <div id="assinatura-erro" class="entrada-erro"></div>
+    <div style="margin-top:14px;font-size:11px;color:#94a3b8;text-align:center">
+      Já assinou e está vendo esta tela? <span onclick="verificarAssinaturaEAtualizar()" style="color:#f97316;font-weight:600;cursor:pointer;text-decoration:underline">Toque aqui para atualizar</span>
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:#94a3b8;text-align:center">
+      Dúvidas? <a href="https://wa.me/5534992160329" target="_blank" style="color:#f97316;font-weight:600;text-decoration:underline">Fale com o suporte</a>
+    </div>
   </div>
 </div>
 
