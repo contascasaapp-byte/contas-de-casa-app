@@ -207,6 +207,9 @@
   .footer { text-align: center; padding: 20px 16px; margin-top: 8px; border-top: 1px solid #e2e8f0; }
   .footer-texto { font-size: 11px; color: #94a3b8; }
   .footer-link { color: #f97316; font-weight: 600; text-decoration: none; }
+  .btn-suporte { width: 100%; max-width: 320px; margin: 14px auto 6px; background: #f97316; color: white; border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-suporte:hover { background: #ea6c0a; }
+  .footer-suporte-sub { font-size: 10px; color: #94a3b8; margin-top: 6px; }
 
   /* Tutorial */
   .tutorial-overlay { position: fixed; bottom: 0; left: 0; right: 0; z-index: 88888; pointer-events: none; padding: 0 12px 12px; }
@@ -740,8 +743,10 @@ window.aplicarFotos = function() {
 
   <!-- RODAPÉ -->
   <div class="footer">
-    <div class="footer-texto">Desenvolvido por <strong>MRQ Log</strong> · <a class="footer-link" href="https://wa.me/5534992160329" target="_blank">📱 Fale conosco</a> · <span class="footer-link" style="cursor:pointer" onclick="document.getElementById('modal-politica').classList.add('open')">Privacidade</span></div>
+    <div class="footer-texto">Desenvolvido por <strong>MRQ Log</strong> · <span class="footer-link" style="cursor:pointer" onclick="document.getElementById('modal-politica').classList.add('open')">Privacidade</span></div>
     <div class="footer-texto" style="margin-top:4px;">Contas de Casa v2.0.0</div>
+    <button class="btn-suporte" onclick="abrirSuporte()">💬 Falar com o suporte</button>
+    <div class="footer-suporte-sub">Abre o WhatsApp já com o código da sua casa preenchido</div>
   </div>
 
 </div>
@@ -1613,6 +1618,13 @@ function compartilharLink() {
   const link = window.location.href;
   if(navigator.share){navigator.share({title:'Contas de Casa',text:'Acesse o app de divisão de contas!',url:link});}
   else{navigator.clipboard.writeText(link).then(()=>showToast('Link copiado!')).catch(()=>prompt('Copie o link:',link));}
+}
+
+function abrirSuporte() {
+  const codigo = localStorage.getItem('contas_casa_id') || 'não identificado';
+  const nomeCasa = (dados && dados.nomeCasa) ? dados.nomeCasa : '';
+  const msg = `Olá! Sou da casa *${codigo}*${nomeCasa ? ' ('+nomeCasa+')' : ''} no Contas de Casa e preciso de ajuda com:`;
+  window.open(`https://wa.me/5534992160329?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
 async function alterarSenha() {
