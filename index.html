@@ -358,7 +358,28 @@ function continuarFluxoEntrada() {
   }
 }
 
-verificarAssinaturaPlayStore().then((ativa) => {
+async function verificarCasaIsenta(id) {
+  try {
+    const snap = await getDoc(doc(db, 'casas', id.toUpperCase(), 'dados', 'principal'));
+    if (snap.exists() && snap.data()['dados']) {
+      const d = JSON.parse(snap.data()['dados']);
+      return d.isento === true;
+    }
+  } catch (e) {
+    console.log('Erro ao verificar isenção da casa:', e);
+  }
+  return false;
+}
+
+(async () => {
+  const casaIdCandidato = (casaIdUrl || localStorage.getItem('contas_casa_id') || '').toUpperCase();
+
+  if (casaIdCandidato && await verificarCasaIsenta(casaIdCandidato)) {
+    continuarFluxoEntrada();
+    return;
+  }
+
+  const ativa = await verificarAssinaturaPlayStore();
   if (ativa) {
     continuarFluxoEntrada();
   } else {
@@ -367,7 +388,7 @@ verificarAssinaturaPlayStore().then((ativa) => {
       if (el) el.style.display = 'flex';
     });
   }
-});
+})();
 
 async function iniciarCasa(id) {
   casaId = id.toUpperCase();

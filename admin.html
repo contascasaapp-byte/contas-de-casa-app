@@ -92,6 +92,18 @@
 
   <hr class="divider"/>
 
+  <div class="aviso">
+    🎁 <strong>Isenção de assinatura:</strong> casas marcadas como isentas não são bloqueadas pela cobrança do Google Play, mesmo com o app instalado pela Play Store.
+  </div>
+
+  <button class="btn" id="btn-isencao" onclick="alternarIsencao()" style="background:#f97316">
+    🎁 Verificar / Alternar Isenção
+  </button>
+
+  <div class="resultado" id="resultado-isencao"></div>
+
+  <hr class="divider"/>
+
   <div class="info-box">
     <div class="info-titulo">ℹ️ Como funciona</div>
     <div class="info-row">
@@ -216,6 +228,57 @@ window.limparResultado = function() {
   const resultado = document.getElementById('resultado');
   resultado.className = 'resultado';
   resultado.style.display = 'none';
+  const resultadoIsencao = document.getElementById('resultado-isencao');
+  resultadoIsencao.className = 'resultado';
+  resultadoIsencao.style.display = 'none';
+};
+
+window.alternarIsencao = async function() {
+  const codigo = document.getElementById('input-codigo').value.trim().toUpperCase();
+  const resultado = document.getElementById('resultado-isencao');
+  const btn = document.getElementById('btn-isencao');
+
+  if (!codigo || codigo.length !== 6) {
+    resultado.className = 'resultado erro';
+    resultado.textContent = '⚠️ Digite um código de 6 caracteres válido.';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Verificando...';
+  resultado.className = 'resultado';
+  resultado.style.display = 'none';
+
+  try {
+    const ref = doc(db, 'casas', codigo, 'dados', 'principal');
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      resultado.className = 'resultado erro';
+      resultado.textContent = `❌ Casa "${codigo}" não encontrada no Firebase.`;
+      return;
+    }
+
+    let dadosAtuais = {};
+    try { dadosAtuais = JSON.parse(snap.data().dados || '{}'); } catch {}
+
+    const estavaIsenta = dadosAtuais.isento === true;
+    dadosAtuais.isento = !estavaIsenta;
+
+    await setDoc(ref, { dados: JSON.stringify(dadosAtuais) });
+
+    resultado.className = 'resultado ok';
+    resultado.innerHTML = estavaIsenta
+      ? `🔓 Isenção removida da casa <strong>${codigo}</strong>. Ela volta a ser cobrada normalmente pelo Google Play.`
+      : `🎁 Casa <strong>${codigo}</strong> marcada como <strong>isenta</strong>. Ela não será bloqueada pela cobrança do Google Play.`;
+
+  } catch(e) {
+    resultado.className = 'resultado erro';
+    resultado.textContent = '❌ Erro ao acessar o Firebase. Tente novamente.';
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🎁 Verificar / Alternar Isenção';
+  }
 };
 
 // Enter no campo de código
