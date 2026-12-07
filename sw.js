@@ -1,8 +1,10 @@
-const CACHE_NAME = 'contas-de-casa-v4';
+const CACHE_NAME = 'contas-de-casa-v5';
 const urlsToCache = [
   '/contas-de-casa-app/',
   '/contas-de-casa-app/index.html',
-  '/contas-de-casa-app/manifest.json'
+  '/contas-de-casa-app/manifest.json',
+  '/contas-de-casa-app/icons/icon-192.png',
+  '/contas-de-casa-app/icons/icon-512.png'
 ];
 
 self.addEventListener('install', event => {
@@ -33,8 +35,8 @@ self.addEventListener('push', event => {
   const title = data.title || 'Contas de Casa';
   const options = {
     body: data.body || 'Você tem contas pendentes!',
-    icon: 'https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/House/3D/house_3d.png',
-    badge: 'https://raw.githubusercontent.com/microsoft/fluentui-emoji/main/assets/House/3D/house_3d.png',
+    icon: '/contas-de-casa-app/icons/icon-512.png',
+    badge: '/contas-de-casa-app/icons/icon-192.png',
     vibrate: [200, 100, 200],
     data: { url: '/contas-de-casa-app/' }
   };
