@@ -1273,8 +1273,14 @@ function render() {
   document.getElementById('prog-bar').style.width = pct+'%';
   document.getElementById('prog-sub').textContent = pagos+' de '+dados.pessoas.length+' pessoa'+(dados.pessoas.length!==1?'s':'')+' pagou';
   const fechado = dados.mesFechado;
-  document.getElementById('btn-fechar-mes').style.display = fechado?'none':'flex';
+  const btnFechar = document.getElementById('btn-fechar-mes');
+  btnFechar.style.display = fechado?'none':'flex';
   document.getElementById('btn-iniciar-mes').style.display = fechado?'flex':'none';
+  const tudoPago = dados.pessoas.length>0 && dados.pessoas.every(p=>p.pago) && dados.contas.every(c=>c.pago);
+  btnFechar.disabled = !tudoPago;
+  btnFechar.style.opacity = tudoPago ? '1' : '0.5';
+  btnFechar.style.cursor = tudoPago ? 'pointer' : 'not-allowed';
+  btnFechar.title = tudoPago ? '' : 'Só é possível fechar o mês quando todas as contas e pessoas estiverem marcadas como pagas';
   const cl = document.getElementById('contas-lista');
   if (!dados.contas.length) { cl.innerHTML='<div class="empty">Nenhuma conta cadastrada.<br>Adicione em ✏️ Gerenciar</div>'; }
   else {
@@ -1651,6 +1657,15 @@ async function alterarSenha() {
 }
 
 function fecharMes() {
+  const pessoasPendentes = dados.pessoas.filter(p=>!p.pago);
+  const contasPendentes = dados.contas.filter(c=>!c.pago);
+  if (pessoasPendentes.length > 0 || contasPendentes.length > 0) {
+    const partes = [];
+    if (pessoasPendentes.length) partes.push(pessoasPendentes.length+' pessoa'+(pessoasPendentes.length>1?'s':''));
+    if (contasPendentes.length) partes.push(contasPendentes.length+' conta'+(contasPendentes.length>1?'s':''));
+    showToast('🔒 Ainda falta ' + partes.join(' e ') + ' pagarem para fechar o mês.');
+    return;
+  }
   const total=dados.contas.reduce((s,c)=>s+c.valor,0);
   const now=new Date(); let mi=now.getMonth(),ano=now.getFullYear();
   const tmp=MESES[mi]+'/'+ano;
