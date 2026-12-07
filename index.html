@@ -756,9 +756,38 @@ window.aplicarFotos = function() {
   </div>
 
   <div id="tab-historico" class="tab-panel">
+    <button onclick="abrirModalExportar()" style="width:100%;background:white;color:#0f3460;border:2px solid #0f3460;border-radius:12px;padding:13px;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:16px">
+      📄 Exportar histórico
+    </button>
     <div id="historico-lista"></div>
     <div style="margin-top:12px">
       <button onclick="resetarTudo()" style="width:100%;background:#ef444422;color:#ef4444;border:1px solid #ef444444;border-radius:10px;padding:11px;font-size:12px;font-weight:600;cursor:pointer">🗑 Apagar histórico</button>
+    </div>
+  </div>
+
+  <!-- MODAL EXPORTAR HISTÓRICO -->
+  <div class="modal-overlay" id="modal-exportar">
+    <div class="modal">
+      <div class="modal-hdr">
+        <h3>📄 Exportar histórico</h3>
+        <button class="modal-x" onclick="fecharModal('modal-exportar')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="font-size:12px;color:#64748b;margin-bottom:14px">Escolha o formato e o período que quer exportar.</div>
+        <div style="display:flex;gap:8px;margin-bottom:14px">
+          <button id="export-btn-pdf" onclick="selecionarFormatoExportar('pdf')" style="flex:1;border-radius:10px;padding:14px 8px;font-size:13px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px">
+            <span style="font-size:22px">📕</span> PDF
+          </button>
+          <button id="export-btn-csv" onclick="selecionarFormatoExportar('csv')" style="flex:1;border-radius:10px;padding:14px 8px;font-size:13px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px">
+            <span style="font-size:22px">📊</span> CSV
+          </button>
+        </div>
+        <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Período</div>
+        <div id="export-anos" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px"></div>
+      </div>
+      <div class="modal-ftr" style="justify-content:stretch">
+        <button class="btn-save" id="export-btn-confirmar" onclick="confirmarExportar()" style="width:100%;padding:12px;font-size:14px">⬇️ Baixar PDF</button>
+      </div>
     </div>
   </div>
 
@@ -2095,6 +2124,118 @@ function salvarNomeCasa() {
   if (el) el.textContent = nome;
   fecharModal('modal-nome-casa');
   showToast('✅ Nome atualizado!');
+}
+
+// === EXPORTAR HISTÓRICO (PDF/CSV) ===
+let exportFormato = 'pdf';
+let exportAno = null; // null = Tudo
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function abrirModalExportar() {
+  if (!dados.historico || !dados.historico.length) { showToast('Nenhum mês fechado ainda para exportar.'); return; }
+  exportFormato = 'pdf';
+  const anos = [...new Set(dados.historico.filter(h=>h.mes&&typeof h.mes==='string').map(h=>h.mes.split('/')[1].trim()))].sort();
+  exportAno = anos.length ? anos[anos.length-1] : null;
+  const anosEl = document.getElementById('export-anos');
+  anosEl.innerHTML = anos.map(a=>`<span onclick="selecionarAnoExportar('${a}')" data-ano="${a}" style="font-size:11px;font-weight:700;padding:5px 12px;border-radius:20px;cursor:pointer">${a}</span>`).join('')
+    + `<span onclick="selecionarAnoExportar(null)" data-ano="" style="font-size:11px;font-weight:700;padding:5px 12px;border-radius:20px;cursor:pointer">Tudo</span>`;
+  atualizarUiExportar();
+  abrirModal('modal-exportar');
+}
+
+function selecionarFormatoExportar(fmt) {
+  exportFormato = fmt;
+  atualizarUiExportar();
+}
+
+function selecionarAnoExportar(ano) {
+  exportAno = ano;
+  atualizarUiExportar();
+}
+
+function atualizarUiExportar() {
+  const btnPdf = document.getElementById('export-btn-pdf');
+  const btnCsv = document.getElementById('export-btn-csv');
+  [[btnPdf,'pdf'],[btnCsv,'csv']].forEach(([btn,fmt])=>{
+    const sel = exportFormato===fmt;
+    btn.style.background = sel ? '#0f346015' : '#f1f5f9';
+    btn.style.color = sel ? '#0f3460' : '#64748b';
+    btn.style.border = sel ? '2px solid #0f3460' : '2px solid #e2e8f0';
+  });
+  document.querySelectorAll('#export-anos [data-ano]').forEach(el=>{
+    const sel = (el.getAttribute('data-ano')||null) === exportAno;
+    el.style.background = sel ? '#f97316' : '#f1f5f9';
+    el.style.color = sel ? 'white' : '#64748b';
+  });
+  document.getElementById('export-btn-confirmar').textContent = exportFormato==='pdf' ? '⬇️ Baixar PDF' : '⬇️ Baixar CSV';
+}
+
+function filtrarHistoricoExportar() {
+  if (!exportAno) return dados.historico;
+  return dados.historico.filter(h=>h.mes&&typeof h.mes==='string'&&h.mes.split('/')[1]&&h.mes.split('/')[1].trim()===exportAno);
+}
+
+function confirmarExportar() {
+  const historico = filtrarHistoricoExportar();
+  if (!historico.length) { showToast('Nenhum mês encontrado para esse período.'); return; }
+  if (exportFormato === 'csv') gerarCSVHistorico(historico);
+  else gerarPDFHistorico(historico);
+}
+
+function gerarCSVHistorico(historico) {
+  const linhas = ['Mes;Total do Mes;Morador;Valor do Morador;Pago'];
+  historico.forEach(h=>{
+    (h.pessoas||[]).forEach(p=>{
+      const valor = p.valor !== undefined ? p.valor : h.cada;
+      linhas.push(`${h.mes};${h.total.toFixed(2).replace('.',',')};${p.nome};${valor.toFixed(2).replace('.',',')};${p.pago?'Sim':'Nao'}`);
+    });
+  });
+  const csv = '﻿' + linhas.join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `historico_${(dados.nomeCasa||'contas-de-casa').trim().replace(/\s+/g,'_')}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  fecharModal('modal-exportar');
+  showToast('CSV baixado!');
+}
+
+function gerarPDFHistorico(historico) {
+  const nomeCasa = escapeHtml(dados.nomeCasa || 'Contas de Casa');
+  let html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Histórico - ${nomeCasa}</title>
+  <style>
+    body{font-family:Arial,sans-serif;padding:24px;color:#1e293b}
+    h1{font-size:20px;color:#0f3460;margin-bottom:4px}
+    .sub{font-size:12px;color:#64748b;margin-bottom:20px}
+    table{width:100%;border-collapse:collapse;margin-bottom:24px}
+    th,td{border:1px solid #e2e8f0;padding:6px 10px;font-size:12px;text-align:left}
+    th{background:#0f3460;color:white}
+    .mes-titulo{font-size:14px;font-weight:bold;color:#0f3460;margin:18px 0 6px}
+  </style></head><body>
+  <h1>🏠 ${nomeCasa}</h1>
+  <div class="sub">Histórico exportado em ${new Date().toLocaleDateString('pt-BR')}</div>`;
+  historico.forEach(h=>{
+    html += `<div class="mes-titulo">📅 ${escapeHtml(h.mes)} — Total: ${fmt(h.total)}</div>
+    <table><tr><th>Morador</th><th>Valor</th><th>Status</th></tr>`;
+    (h.pessoas||[]).forEach(p=>{
+      const valor = p.valor !== undefined ? p.valor : h.cada;
+      html += `<tr><td>${escapeHtml(p.nome)}</td><td>${fmt(valor)}</td><td>${p.pago?'Pago':'Pendente'}</td></tr>`;
+    });
+    html += `</table>`;
+  });
+  html += `</body></html>`;
+  const janela = window.open('', '_blank');
+  if (!janela) { showToast('Permita pop-ups no navegador para gerar o PDF.'); return; }
+  janela.document.write(html);
+  janela.document.close();
+  janela.focus();
+  setTimeout(()=>janela.print(), 300);
+  fecharModal('modal-exportar');
 }
 
 function resetarTudo() {
